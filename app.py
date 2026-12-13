@@ -1,4 +1,4 @@
-"""Aplicación Streamlit para armar entrenamientos de básquetbol y registrar lanzamientos."""
+"""Aplicación Streamlit para armar entrenamientos, registrar lanzamientos y sincronizar con Google Sheets."""
 
 from __future__ import annotations
 
@@ -18,16 +18,24 @@ from drills_db import (
     generate_workout,
     map_age_to_category,
 )
+from gsheets_sync import (
+    DEFAULT_SPREADSHEET_ID,
+    TRAINING_COLUMNS,
+    append_row_to_sheet_and_csv,
+    is_gsheets_configured,
+    load_worksheet_df,
+)
 from shooting_map import (
     SHOOTING_ROUTINES,
     SHOOTING_SPOTS,
     build_daily_record,
     draw_shooting_map,
-    load_shooting_log,
-    save_shooting_log,
+    get_log_columns,
 )
 
-LOG_CSV_PATH = os.path.join("data", "shooting_log.csv")
+SHOOTING_CSV_PATH = os.path.join("data", "shooting_log.csv")
+TRAINING_CSV_PATH = os.path.join("data", "training_log.csv")
+SPREADSHEET_URL = f"https://docs.google.com/spreadsheets/d/{DEFAULT_SPREADSHEET_ID}/edit"
 
 st.set_page_config(
     page_title="BasketLab | Armador de Entrenamientos",
@@ -108,24 +116,34 @@ def build_export_text(
     return "\n".join(lines)
 
 
+def refresh_logs() -> None:
+    """Recarga los historiales desde Google Sheets o CSV local."""
+    st.session_state.shooting_log = load_worksheet_df(
+        "Mapa_de_Tiro", SHOOTING_CSV_PATH, get_log_columns()
+    )
+    st.session_state.training_log = load_worksheet_df(
+        "Entrenamientos", TRAINING_CSV_PATH, TRAINING_COLUMNS
+    )
+
+
 def init_state() -> None:
     """Inicializa variables de sesión."""
     if "workout_plan" not in st.session_state:
         st.session_state.workout_plan = []
     if "seed" not in st.session_state:
         st.session_state.seed = 42
-    if "shooting_log" not in st.session_state:
-        st.session_state.shooting_log = load_shooting_log(LOG_CSV_PATH)
+    if "shooting_log" not in st.session_state or "training_log" not in st.session_state:
+        refresh_logs()
 
 
 init_state()
 
-# --- SIDEBAR: PERFIL DEL JUGADOR Y OBJETIVOS ---
+# --- SIDEBAR: PERFIL DEL JUGADOR Y ESTADO DE CONEXIÓN ---
 with st.sidebar:
     st.header("🏀 Configurá tu sesión")
-    player_name = st.text_input("Tu nombre (opcional)", placeholder="Ej: Facundo")
+    player_name = st.text_input("Nombre del jugador/a", placeholder="Ej: Facundo")
 
-    age = st.number_input("Tu edad (años)", min_value=6, max_value=60, value=14, step=1)
+    age = st.number_input("Edad (años)", min_value=6, max_value=60, value=14, step=1)
     auto_cat = map_age_to_category(int(age))
 
     cat_keys = list(CATEGORIES.keys())
@@ -133,7 +151,7 @@ with st.sidebar:
         "Categoría",
         options=cat_keys,
         index=cat_keys.index(auto_cat),
-        help="Se selecciona automáticamente según tu edad, pero podés ajustarla manualmente.",
+        help="Se selecciona automáticamente según la edad, pero podés ajustarla manualmente.",
     )
 
     fundamentals = st.multiselect(
@@ -162,6 +180,13 @@ with st.sidebar:
 
     generate_clicked = st.button("🚀 Armar nuevo entrenamiento", type="primary", use_container_width=True)
 
+    st.divider()
+    if is_gsheets_configured():
+        st.success("🟢 Conectado a Google Sheets")
+    else:
+        st.warning("🟡 Modo local (CSV) — Configurá Secrets para sincronizar")
+    st.markdown(f"[📊 Abrir planilla en Google Sheets]({SPREADSHEET_URL})")
+
 if generate_clicked or not st.session_state.workout_plan:
     if generate_clicked:
         st.session_state.seed = random.randint(1, 100000)
@@ -177,7 +202,7 @@ if generate_clicked or not st.session_state.workout_plan:
 
 # --- CONTENIDO PRINCIPAL ---
 st.title("🏀 BasketLab — Armador de Entrenamientos")
-st.caption("Diseñá tu rutina personalizada según tu edad, tus objetivos técnicos y registrá tu efectividad de tiro.")
+st.caption("Diseñá tu rutina personalizada, registrá tu efectividad de tiro y seguí el progreso de cada jugador en Google Sheets.")
 
 cat_meta = CATEGORIES[category_label]
 st.markdown(
@@ -190,8 +215,13 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-tab_plan, tab_shooting, tab_library = st.tabs(
-    ["📋 Mi Entrenamiento", "🎯 Mapa de Tiro y Registro Diario", "📚 Biblioteca de Ejercicios"]
+tab_plan, tab_shooting, tab_coach, tab_library = st.tabs(
+    [
+        "📋 Mi Entrenamiento",
+        "🎯 Mapa de Tiro y Registro Diario",
+        "📊 Panel del Entrenador",
+        "📚 Biblioteca de Ejercicios",
+    ]
 )
 
 # ==============================================================================
@@ -262,6 +292,34 @@ with tab_plan:
                     st.success(f"**Variante / Progresión:** {drill['progression']}")
 
         st.divider()
+        col_save_t, col_dl1, col_dl2 = st.columns(3)
+        with col_save_t:
+            if st.button("💾 Guardar entrenamiento en historial", type="primary", use_container_width=True):
+                if not player_name.strip():
+                    st.error("Ingresá el nombre del jugador/a en la barra lateral antes de guardar.")
+                else:
+                    row_train = {
+                        "fecha": datetime.date.today().strftime("%Y-%m-%d"),
+                        "jugador": player_name.strip(),
+                        "edad": int(age),
+                        "categoria": cat_meta["code"],
+                        "fundamentos": ", ".join(fundamentals) if fundamentals else "Integral",
+                        "duracion_min": int(sum(d["assigned_minutes"] for d in plan)),
+                        "nivel": level,
+                        "modalidad": mode,
+                        "ejercicios_completados": completed_count,
+                        "total_ejercicios": len(plan),
+                        "detalle_ejercicios": " | ".join(d["name"] for d in plan),
+                    }
+                    ok, msg = append_row_to_sheet_and_csv(
+                        "Entrenamientos", row_train, TRAINING_COLUMNS, TRAINING_CSV_PATH
+                    )
+                    refresh_logs()
+                    if ok:
+                        st.success(msg)
+                    else:
+                        st.info(msg)
+
         export_md = build_export_text(
             player_name=player_name,
             age=int(age),
@@ -272,7 +330,6 @@ with tab_plan:
             mode=mode,
             plan=plan,
         )
-        col_dl1, col_dl2 = st.columns(2)
         with col_dl1:
             st.download_button(
                 label="⬇️ Descargar plan (.md)",
@@ -283,7 +340,7 @@ with tab_plan:
             )
         with col_dl2:
             st.download_button(
-                label="📄 Descargar plan para imprimir (.txt)",
+                label="📄 Descargar plan (.txt)",
                 data=export_md.replace("# ", "").replace("## ", "").replace("### ", "").replace("**", ""),
                 file_name=f"entrenamiento_{cat_meta['code'].lower()}.txt",
                 mime="text/plain",
@@ -314,7 +371,6 @@ with tab_shooting:
     active_ids: list[int] = routine_info["spot_ids"]
     st.info(f"**Objetivo de la rutina:** {routine_info['description']}")
 
-    # Cargar valores ingresados para cada posición activa
     col_map, col_inputs = st.columns([1.15, 1.25])
 
     spot_stats: dict[int, tuple[int, int]] = {}
@@ -353,23 +409,30 @@ with tab_shooting:
                         )
                     spot_stats[sid] = (int(conv), int(att))
 
-        save_btn = st.button("💾 Guardar registro del día", type="primary", use_container_width=True)
+        save_btn = st.button("💾 Guardar registro de tiro", type="primary", use_container_width=True)
         if save_btn:
-            new_row = build_daily_record(
-                fecha_str=shoot_date.strftime("%Y-%m-%d"),
-                jugador=player_name,
-                categoria=cat_meta["code"],
-                rutina=routine_name,
-                spot_stats=spot_stats,
-            )
-            df_log = st.session_state.shooting_log
-            new_df = pd.concat([df_log, pd.DataFrame([new_row])], ignore_index=True)
-            st.session_state.shooting_log = new_df
-            save_shooting_log(new_df, LOG_CSV_PATH)
-            st.success(
-                f"Registro guardado: {new_row['total_convertidos']}/{new_row['total_intentos']} "
-                f"({new_row['efectividad_pct']}%) el {new_row['fecha']}."
-            )
+            if not player_name.strip():
+                st.error("Ingresá el nombre del jugador/a en la barra lateral antes de guardar.")
+            else:
+                new_row = build_daily_record(
+                    fecha_str=shoot_date.strftime("%Y-%m-%d"),
+                    jugador=player_name.strip(),
+                    categoria=cat_meta["code"],
+                    rutina=routine_name,
+                    spot_stats=spot_stats,
+                )
+                ok, msg = append_row_to_sheet_and_csv(
+                    "Mapa_de_Tiro", new_row, get_log_columns(), SHOOTING_CSV_PATH
+                )
+                refresh_logs()
+                if ok:
+                    st.success(
+                        f"{msg} ({new_row['total_convertidos']}/{new_row['total_intentos']} - {new_row['efectividad_pct']}%)"
+                    )
+                else:
+                    st.info(
+                        f"{msg} ({new_row['total_convertidos']}/{new_row['total_intentos']} - {new_row['efectividad_pct']}%)"
+                    )
 
     with col_map:
         map_mode = st.radio(
@@ -381,15 +444,23 @@ with tab_shooting:
 
         if map_mode == "Promedio histórico acumulado" and not df_hist.empty:
             hist_stats: dict[int, tuple[int, int]] = {}
+            df_filtered_map = df_hist
+            if player_name.strip() and "jugador" in df_hist.columns:
+                df_p = df_hist[df_hist["jugador"].astype(str).str.lower() == player_name.strip().lower()]
+                if not df_p.empty:
+                    df_filtered_map = df_p
             for s in SHOOTING_SPOTS:
                 sid = s["id"]
                 c_col, i_col = f"p{sid}_conv", f"p{sid}_int"
-                if c_col in df_hist.columns and i_col in df_hist.columns:
-                    hist_stats[sid] = (int(df_hist[c_col].sum()), int(df_hist[i_col].sum()))
+                if c_col in df_filtered_map.columns and i_col in df_filtered_map.columns:
+                    hist_stats[sid] = (
+                        int(pd.to_numeric(df_filtered_map[c_col], errors="coerce").fillna(0).sum()),
+                        int(pd.to_numeric(df_filtered_map[i_col], errors="coerce").fillna(0).sum()),
+                    )
             fig_map = draw_shooting_map(
                 spot_stats=hist_stats,
                 active_ids=None,
-                title="Mapa de Calor Histórico (Acumulado)",
+                title="Mapa de Calor Histórico",
             )
         else:
             fig_map = draw_shooting_map(
@@ -402,7 +473,6 @@ with tab_shooting:
         plt.close(fig_map)
         st.caption("Colores: 🟢 ≥ 70% | 🟡 45%–69% | 🔴 < 45% | ⚪ Sin tiros registrados")
 
-    # --- RESUMEN DE LA SESIÓN ACTUAL Y HISTORIAL DIARIO ---
     st.divider()
     cur_conv = sum(v[0] for v in spot_stats.values())
     cur_int = sum(v[1] for v in spot_stats.values())
@@ -420,68 +490,102 @@ with tab_shooting:
     sm3.metric("Efectividad hoy", f"{cur_pct:.1f}%")
     sm4.metric("Mejor posición hoy", best_spot_txt)
 
-    st.markdown("#### 📅 Registro Diario por Posición")
-    df_log = st.session_state.shooting_log
+# ==============================================================================
+# TAB 3: PANEL DEL ENTRENADOR (QUÉ HACE CADA JUGADOR)
+# ==============================================================================
+with tab_coach:
+    col_t1, col_t2 = st.columns([3, 1])
+    with col_t1:
+        st.subheader("📊 Panel del Entrenador — Seguimiento por Jugador")
+    with col_t2:
+        if st.button("🔄 Actualizar datos", use_container_width=True):
+            refresh_logs()
+            st.rerun()
 
-    col_csv1, col_csv2 = st.columns(2)
-    with col_csv1:
-        st.download_button(
-            label="⬇️ Descargar historial completo (.csv)",
-            data=df_log.to_csv(index=False).encode("utf-8"),
-            file_name="registro_tiro_diario.csv",
-            mime="text/csv",
-            use_container_width=True,
-            disabled=df_log.empty,
-        )
-    with col_csv2:
-        uploaded_csv = st.file_uploader(
-            "📤 Importar historial guardado (.csv)",
-            type=["csv"],
-            label_visibility="collapsed",
-        )
-        if uploaded_csv is not None:
-            try:
-                imported = pd.read_csv(uploaded_csv)
-                if "fecha" in imported.columns and "p1_conv" in imported.columns:
-                    st.session_state.shooting_log = imported
-                    save_shooting_log(imported, LOG_CSV_PATH)
-                    st.success("Historial importado correctamente.")
-                    st.rerun()
-                else:
-                    st.error("El archivo CSV no tiene el formato esperado de BasketLab.")
-            except Exception as exc:
-                st.error(f"No se pudo leer el archivo: {exc}")
+    df_train = st.session_state.training_log
+    df_shoot = st.session_state.shooting_log
 
-    if df_log.empty:
-        st.info("Todavía no hay registros guardados. Cargá tus convertidos y presioná 'Guardar registro del día'.")
+    players_set: set[str] = set()
+    for df_tmp in (df_train, df_shoot):
+        if not df_tmp.empty and "jugador" in df_tmp.columns:
+            players_set.update(df_tmp["jugador"].dropna().astype(str).str.strip().tolist())
+    players_list = sorted([p for p in players_set if p])
+
+    selected_player = st.selectbox("Filtrar por jugador", options=["Todos"] + players_list)
+
+    df_train_view = df_train.copy()
+    df_shoot_view = df_shoot.copy()
+    if selected_player != "Todos":
+        if not df_train_view.empty:
+            df_train_view = df_train_view[df_train_view["jugador"].astype(str).str.strip() == selected_player]
+        if not df_shoot_view.empty:
+            df_shoot_view = df_shoot_view[df_shoot_view["jugador"].astype(str).str.strip() == selected_player]
+
+    # Métricas globales del jugador seleccionado (o plantel completo)
+    tot_sessions = len(df_train_view)
+    tot_minutes = (
+        int(pd.to_numeric(df_train_view["duracion_min"], errors="coerce").fillna(0).sum())
+        if not df_train_view.empty
+        else 0
+    )
+    tot_made = (
+        int(pd.to_numeric(df_shoot_view["total_convertidos"], errors="coerce").fillna(0).sum())
+        if not df_shoot_view.empty
+        else 0
+    )
+    tot_att = (
+        int(pd.to_numeric(df_shoot_view["total_intentos"], errors="coerce").fillna(0).sum())
+        if not df_shoot_view.empty
+        else 0
+    )
+    global_pct = (tot_made / tot_att * 100.0) if tot_att > 0 else 0.0
+
+    cm1, cm2, cm3, cm4 = st.columns(4)
+    cm1.metric("Sesiones de entrenamiento", tot_sessions)
+    cm2.metric("Minutos entrenados", f"{tot_minutes} min")
+    cm3.metric("Tiros convertidos / int.", f"{tot_made} / {tot_att}")
+    cm4.metric("Efectividad acumulada", f"{global_pct:.1f}%")
+
+    st.markdown("#### 🏋️ Historial de Entrenamientos Realizados")
+    if df_train_view.empty:
+        st.info("Todavía no hay sesiones de entrenamiento registradas.")
     else:
-        # Tabla resumen legible por posición
-        display_df = df_log.copy()
+        st.dataframe(df_train_view.sort_values("fecha", ascending=False), use_container_width=True, hide_index=True)
+
+    st.markdown("#### 🎯 Historial Diario de Lanzamientos por Posición")
+    if df_shoot_view.empty:
+        st.info("Todavía no hay registros de tiro guardados.")
+    else:
+        display_df = df_shoot_view.copy()
         for s in SHOOTING_SPOTS:
             sid = s["id"]
             c_col, i_col = f"p{sid}_conv", f"p{sid}_int"
             if c_col in display_df.columns and i_col in display_df.columns:
-                display_df[f"P{sid}"] = (
-                    display_df[c_col].astype(int).astype(str) + "/" + display_df[i_col].astype(int).astype(str)
-                )
+                c_val = pd.to_numeric(display_df[c_col], errors="coerce").fillna(0).astype(int).astype(str)
+                i_val = pd.to_numeric(display_df[i_col], errors="coerce").fillna(0).astype(int).astype(str)
+                display_df[f"P{sid}"] = c_val + "/" + i_val
 
-        summary_cols = ["fecha", "jugador", "categoria", "rutina", "total_convertidos", "total_intentos", "efectividad_pct"] + [
-            f"P{s['id']}" for s in SHOOTING_SPOTS
-        ]
-        st.dataframe(
-            display_df[summary_cols].sort_values("fecha", ascending=False),
-            use_container_width=True,
-            hide_index=True,
-        )
+        summary_cols = [
+            "fecha",
+            "jugador",
+            "categoria",
+            "rutina",
+            "total_convertidos",
+            "total_intentos",
+            "efectividad_pct",
+        ] + [f"P{s['id']}" for s in SHOOTING_SPOTS]
+        existing_cols = [c for c in summary_cols if c in display_df.columns]
+        st.dataframe(display_df[existing_cols].sort_values("fecha", ascending=False), use_container_width=True, hide_index=True)
 
-        # Gráfico de evolución diaria
-        if len(df_log) >= 1:
-            st.markdown("##### Evolución diaria de efectividad (%)")
-            chart_df = df_log.groupby("fecha", as_index=False)["efectividad_pct"].mean().sort_values("fecha")
+        if "fecha" in df_shoot_view.columns and "efectividad_pct" in df_shoot_view.columns:
+            st.markdown("##### Evolución de efectividad (%)")
+            df_chart = df_shoot_view.copy()
+            df_chart["efectividad_pct"] = pd.to_numeric(df_chart["efectividad_pct"], errors="coerce")
+            chart_df = df_chart.groupby("fecha", as_index=False)["efectividad_pct"].mean().sort_values("fecha")
             st.line_chart(chart_df.set_index("fecha")["efectividad_pct"], height=220)
 
 # ==============================================================================
-# TAB 3: BIBLIOTECA DE EJERCICIOS
+# TAB 4: BIBLIOTECA DE EJERCICIOS
 # ==============================================================================
 with tab_library:
     st.subheader("Explorá todos los ejercicios disponibles")

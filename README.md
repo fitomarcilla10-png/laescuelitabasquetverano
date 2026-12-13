@@ -1,33 +1,33 @@
-# 🏀 BasketLab — Armador de Entrenamientos y Mapa de Tiro
+# 🏀 BasketLab — Armador de Entrenamientos y Mapa de Tiro (con Google Sheets)
 
-Aplicación web en **Python + Streamlit** para que jugadores de todas las edades armen su sesión de entrenamiento personalizada y lleven un **registro diario de lanzamientos por posición** en un mapa de cancha de 13 espacios.
+Aplicación web en **Python + Streamlit** para que jugadores de todas las edades armen su sesión de entrenamiento, registren sus lanzamientos por posición en el mapa de cancha y sincronicen todo automáticamente con **Google Sheets**.
 
 ## ✨ Funcionalidades
-- **Armador de entrenamientos por edad y fundamento:** Detección automática de categoría (U11, U13, U15, U17 y Mayores), 4 bloques progresivos, checklist en cancha, cambio de ejercicios y descarga en `.md` / `.txt`.
-- **Rutina de lanzamiento con Mapa de Cancha (13 posiciones):**
-  - Pintura (1–3), Media Distancia (4–8) y Triples (9–13).
-  - Mapa de calor dinámico por efectividad (`🟢 ≥ 70%`, `🟡 45–69%`, `🔴 < 45%`).
-  - **Registro diario por posición:** Guardado de convertidos/intentos por cada espacio, vista del promedio histórico acumulado, gráfico de evolución diaria y exportación/importación en `.csv`.
-- **Biblioteca de ejercicios:** Explorador filtrable por categoría y fundamento.
+- **Armador de entrenamientos:** Según edad (U11 a Mayores), fundamento, duración, nivel y materiales. Permite guardar cada sesión realizada en Google Sheets.
+- **Mapa de Tiro (13 posiciones) y Registro Diario:** Carga de convertidos/intentos por espacio, mapa de calor diario e histórico acumulado.
+- **Panel del Entrenador:** Vista filtrable por jugador para controlar sesiones completadas, minutos entrenados y evolución de tiro.
 
-## 🚀 Cómo probarla localmente
+## 🔗 Conexión con Google Sheets (en Streamlit Cloud)
 
-```bash
-pip install -r requirements.txt
-streamlit run app.py
+1. Creá una **Cuenta de Servicio (Service Account)** en [Google Cloud Console](https://console.cloud.google.com/) con las APIs **Google Sheets API** y **Google Drive API** habilitadas, y descargá su clave en formato **JSON**.
+2. Abrí tu planilla **BasketLab - Historial de Entrenamientos y Tiro** en Google Sheets, tocá **Compartir** y agregá el correo `client_email` de la cuenta de servicio como **Editor**.
+3. En **Streamlit Community Cloud** → **App Settings** → **Secrets**, pegá las credenciales con este formato:
+
+```toml
+[gsheets]
+spreadsheet_id = "1MxcSDku_04zL-RqbqJW_K1FvOYiialZFwKndy9bD1vk"
+
+[gcp_service_account]
+type = "service_account"
+project_id = "tu-project-id"
+private_key_id = "tu-private-key-id"
+private_key = "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+client_email = "tu-service-account@tu-project-id.iam.gserviceaccount.com"
+client_id = "123456789"
+auth_uri = "https://accounts.google.com/o/oauth2/auth"
+token_uri = "https://oauth2.google.com/token"
+auth_provider_x509_cert_url = "https://www.googleapis.com/oauth2/v1/certs"
+client_x509_cert_url = "https://www.googleapis.com/robot/v1/metadata/x509/..."
 ```
 
-## ☁️ Cómo subirla a GitHub y publicarla en Streamlit Cloud
-
-1. Creá un repositorio nuevo en **GitHub** (por ejemplo, `basketlab-entrenador`).
-2. Subí todos los archivos de esta carpeta al repositorio (incluyendo `.streamlit/config.toml`):
-   - `app.py`
-   - `drills_db.py`
-   - `shooting_map.py`
-   - `requirements.txt`
-   - `README.md`
-   - `.streamlit/config.toml`
-3. Entrá a [share.streamlit.io](https://share.streamlit.io/), iniciá sesión con GitHub y hacé clic en **New app**.
-4. Seleccioná tu repositorio, rama `main` y archivo principal `app.py`, y presioná **Deploy!**.
-
-> **Nota sobre persistencia en Streamlit Cloud:** Como el servidor gratuito reinicia archivos temporales cuando la app entra en reposo, usá el botón **Descargar historial completo (.csv)** para resguardar tus registros o importarlos cuando quieras.
+> Si todavía no configuraste `Secrets`, la app funciona igual en **modo local (CSV)** sin dar errores.
