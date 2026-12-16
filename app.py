@@ -1588,6 +1588,60 @@ with tab_shooting:
     active_ids: list[int] = routine_info["spot_ids"]
     st.caption(f"🎯 {routine_info['description']}")
 
+    # Pre-armar estado actual desde session_state para mostrar la cancha ANTES de cargar
+    preview_stats: dict[int, tuple[int, int]] = {}
+    for s in SHOOTING_SPOTS:
+        sid = s["id"]
+        if sid in active_ids:
+            saved_c = int(st.session_state.get(f"conv_{sid}", 0))
+            if saved_c > int(attempts_per_spot):
+                saved_c = int(attempts_per_spot)
+                st.session_state[f"conv_{sid}"] = saved_c
+            preview_stats[sid] = (saved_c, int(attempts_per_spot))
+        else:
+            preview_stats[sid] = (0, 0)
+
+    map_mode = st.radio(
+        "Vista del mapa de calor",
+        options=["Sesión actual", "Promedio histórico acumulado"],
+        horizontal=True,
+    )
+    df_hist = st.session_state.shooting_log
+
+    if map_mode == "Promedio histórico acumulado" and not df_hist.empty:
+        hist_stats: dict[int, tuple[int, int]] = {}
+        df_filtered_map = df_hist
+        if player_name.strip() and "jugador" in df_hist.columns:
+            df_p = df_hist[df_hist["jugador"].astype(str).str.lower() == player_name.strip().lower()]
+            if not df_p.empty:
+                df_filtered_map = df_p
+        for s in SHOOTING_SPOTS:
+            sid = s["id"]
+            c_col, i_col = f"p{sid}_conv", f"p{sid}_int"
+            if c_col in df_filtered_map.columns and i_col in df_filtered_map.columns:
+                hist_stats[sid] = (
+                    int(pd.to_numeric(df_filtered_map[c_col], errors="coerce").fillna(0).sum()),
+                    int(pd.to_numeric(df_filtered_map[i_col], errors="coerce").fillna(0).sum()),
+                )
+        fig_map = draw_shooting_map(
+            spot_stats=hist_stats,
+            active_ids=None,
+            title="Mapa de Calor Histórico",
+        )
+    else:
+        fig_map = draw_shooting_map(
+            spot_stats=preview_stats,
+            active_ids=active_ids,
+            title=f"Mapa de Tiro — {shoot_date.strftime('%d/%m/%Y')}",
+        )
+
+    st.pyplot(fig_map, use_container_width=True)
+    plt.close(fig_map)
+    st.caption("Colores: 🟢 ≥ 70% | 🟡 45%–69% | 🔴 < 45% | ⚪ Sin tiros registrados")
+
+    st.divider()
+    st.markdown(f"**Cargá solo los convertidos** (sobre **{int(attempts_per_spot)}** intentos por estación):")
+
     spot_stats: dict[int, tuple[int, int]] = {}
     zone_tabs = st.tabs(["Pintura (1–3)", "Media (4–8)", "Triples (9–13)"])
     zones_order = ["Pintura", "Media Distancia", "Triple"]
@@ -1598,31 +1652,23 @@ with tab_shooting:
             for spot in z_spots:
                 sid = spot["id"]
                 is_active = sid in active_ids
-                prefix = "🟢" if is_active else "⚪"
-                st.markdown(
-                    f"<div class='spot-header'>{prefix} Posición {sid} — {spot['name']}</div>",
-                    unsafe_allow_html=True,
-                )
-                c_conv, c_int = st.columns(2)
-                with c_int:
-                    att = st.number_input(
-                        "Intentos",
-                        min_value=0,
-                        max_value=500,
-                        value=int(attempts_per_spot) if is_active else 0,
-                        step=1,
-                        key=f"att_{sid}_{routine_name}_{attempts_per_spot}",
+                if is_active:
+                    st.markdown(
+                        f"<div class='spot-header'>🟢 Posición {sid} — {spot['name']}</div>",
+                        unsafe_allow_html=True,
                     )
-                with c_conv:
                     conv = st.number_input(
-                        "Convertidos",
+                        f"Convertidos (de {int(attempts_per_spot)})",
                         min_value=0,
-                        max_value=max(0, int(att)),
+                        max_value=int(attempts_per_spot),
                         value=0,
                         step=1,
                         key=f"conv_{sid}",
                     )
-                spot_stats[sid] = (int(conv), int(att))
+                    spot_stats[sid] = (int(conv), int(attempts_per_spot))
+                else:
+                    st.caption(f"⚪ Posición {sid} — {spot['name']} (no incluida en esta rutina)")
+                    spot_stats[sid] = (0, 0)
 
     cur_conv = sum(v[0] for v in spot_stats.values())
     cur_int = sum(v[1] for v in spot_stats.values())
@@ -1662,45 +1708,6 @@ with tab_shooting:
                 st.success(summary_txt)
             else:
                 st.info(summary_txt)
-
-    st.divider()
-    map_mode = st.radio(
-        "Vista del mapa de calor",
-        options=["Sesión actual", "Promedio histórico acumulado"],
-        horizontal=True,
-    )
-    df_hist = st.session_state.shooting_log
-
-    if map_mode == "Promedio histórico acumulado" and not df_hist.empty:
-        hist_stats: dict[int, tuple[int, int]] = {}
-        df_filtered_map = df_hist
-        if player_name.strip() and "jugador" in df_hist.columns:
-            df_p = df_hist[df_hist["jugador"].astype(str).str.lower() == player_name.strip().lower()]
-            if not df_p.empty:
-                df_filtered_map = df_p
-        for s in SHOOTING_SPOTS:
-            sid = s["id"]
-            c_col, i_col = f"p{sid}_conv", f"p{sid}_int"
-            if c_col in df_filtered_map.columns and i_col in df_filtered_map.columns:
-                hist_stats[sid] = (
-                    int(pd.to_numeric(df_filtered_map[c_col], errors="coerce").fillna(0).sum()),
-                    int(pd.to_numeric(df_filtered_map[i_col], errors="coerce").fillna(0).sum()),
-                )
-        fig_map = draw_shooting_map(
-            spot_stats=hist_stats,
-            active_ids=None,
-            title="Mapa de Calor Histórico",
-        )
-    else:
-        fig_map = draw_shooting_map(
-            spot_stats=spot_stats,
-            active_ids=active_ids,
-            title=f"Mapa de Tiro — {shoot_date.strftime('%d/%m/%Y')}",
-        )
-
-    st.pyplot(fig_map, use_container_width=True)
-    plt.close(fig_map)
-    st.caption("Colores: 🟢 ≥ 70% | 🟡 45%–69% | 🔴 < 45% | ⚪ Sin tiros registrados")
 
 # ==============================================================================
 # TAB 3: PANEL DEL ENTRENADOR (QUÉ HACE CADA JUGADOR)
