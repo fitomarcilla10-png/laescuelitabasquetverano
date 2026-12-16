@@ -12,6 +12,8 @@ import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
+from google.auth.transport.requests import AuthorizedSession
 from google.oauth2.service_account import Credentials
 
 # ==============================================================================
@@ -53,7 +55,7 @@ def _get_spreadsheet() -> tuple[gspread.Spreadsheet | None, str]:
     try:
         creds_dict = dict(st.secrets["gcp_service_account"])
         if "private_key" in creds_dict and isinstance(creds_dict["private_key"], str):
-            creds_dict["private_key"] = creds_dict["private_key"].replace("\\n", "\n")
+            creds_dict["private_key"] = creds_dict["private_key"].replace(chr(92) + "n", chr(10))
         creds = Credentials.from_service_account_info(creds_dict, scopes=SCOPES)
         client = gspread.authorize(creds)
         sheet_id = DEFAULT_SPREADSHEET_ID
@@ -1206,6 +1208,114 @@ TECHNIQUE_VIDEOS: list[dict[str, Any]] = [
 ]
 
 # ==============================================================================
+# CARPETA "MOVIMIENTOS" DE GOOGLE DRIVE
+# ==============================================================================
+MOVIMIENTOS_FOLDER_ID = "1Hjykc41_QUqJe9Eu9T4qj5ax3d25HIUK"
+MOVIMIENTOS_FOLDER_URL = f"https://drive.google.com/drive/folders/{MOVIMIENTOS_FOLDER_ID}"
+
+MOVIMIENTOS_DEFAULT_FILES: list[dict[str, str]] = [
+    {"num": "1", "title": "1.mp4", "id": "1ukMbTie12OAgV7gXuXC6jBP0kIVcm1HA", "mime": "video/mp4"},
+    {"num": "2", "title": "2.mp4", "id": "1r_3_oif7ByIOl8mOauMwaow2-GnyMc-C", "mime": "video/mp4"},
+    {"num": "3", "title": "3.mp4", "id": "1YOgyHvFPdOOx3HcdSecZ_jLrda_02hHN", "mime": "video/mp4"},
+    {"num": "4", "title": "4.mp4", "id": "1x1MhdtlAnlxG85QbojJbRctTxHjPvNG7", "mime": "video/mp4"},
+    {"num": "5", "title": "5.mp4", "id": "1nvtEx7kzKH5-f3JNzc71w9VNVXvtHdlV", "mime": "video/mp4"},
+    {"num": "6", "title": "6.mp4", "id": "1hFvJq7K7YD9VXG385gO8PXyOb7qnrcFQ", "mime": "video/mp4"},
+    {"num": "7", "title": "7.mp4", "id": "1gai0sg2WgHfrntcpP4WSh8kbXEzWgyC_", "mime": "video/mp4"},
+    {"num": "8", "title": "8.mp4", "id": "1jYv-oVJ-nnQYsUThRIuqJ-v485uBVUyT", "mime": "video/mp4"},
+    {"num": "9", "title": "9.mp4", "id": "1Ee2bgpykityJrm8SYmD3hyT0QacDJuLw", "mime": "video/mp4"},
+    {"num": "10", "title": "10.mp4", "id": "1eDkzeq8e083yWNImB6XMfZja23HrtvzF", "mime": "video/mp4"},
+    {"num": "11", "title": "11.mp4", "id": "1X8I6ewuq9f2wFibi7QrCPaScjJ1EDqXU", "mime": "video/mp4"},
+    {"num": "12", "title": "12.mp4", "id": "1xJ1fDqXal52uhcOxgoEMeOcJUD3bgre_", "mime": "video/mp4"},
+    {"num": "13", "title": "13.mp4", "id": "1-ypj4rl3AxhHkJCB-VuIHKtr3vxvChWA", "mime": "video/mp4"},
+    {"num": "14", "title": "14.mp4", "id": "17shLkz8_rykJGspx9uXKmhBCP4T2P9vl", "mime": "video/mp4"},
+    {"num": "15", "title": "15.mp4", "id": "1mUPKAXMH3RkcALutIYCc8Ku92wT_aYn9", "mime": "video/mp4"},
+    {"num": "16", "title": "16.mp4", "id": "1QqPjZXroGcH1Hi1K_-NXrQkyn18ioMhk", "mime": "video/mp4"},
+    {"num": "17", "title": "17.mp4", "id": "1GEp_JlNNpLOAoVOrtZPoM8c-_wvCAmfu", "mime": "video/mp4"},
+    {"num": "18", "title": "18.mp4", "id": "1LlrbPoLYUlsUYLGTEz-96pEQ05b1hg1G", "mime": "video/mp4"},
+    {"num": "19", "title": "19.mp4", "id": "1rjobtOsiamY7S9LlnPOBLIEnLji1kaET", "mime": "video/mp4"},
+    {"num": "20", "title": "20.mp4", "id": "1v5S1zEuh9SwQ3TT_UBSC5ET7BU8bHt3e", "mime": "video/mp4"},
+    {"num": "21", "title": "21.mp4", "id": "1G4Erhs74QP9zMqvzQFRN5qzNu6U8EdLk", "mime": "video/mp4"},
+    {"num": "22", "title": "22.mp4", "id": "1vX7YY7TOM1kOv30RzG1H_nUB7BjcbBkE", "mime": "video/mp4"},
+    {"num": "23", "title": "23.mp4", "id": "18vLWhl7FMMT3gw39pYoPMzA5EXYiTPA_", "mime": "video/mp4"},
+    {"num": "24", "title": "24.mp4", "id": "1OLdFs1alzuC1mi8XxUGQlRk3VLqmgIlY", "mime": "video/mp4"},
+    {"num": "25", "title": "25.mp4", "id": "16TuVyx5N_zLDptmAIkraDfrQzo66fDPO", "mime": "video/mp4"},
+    {"num": "26", "title": "26.mp4", "id": "1Yh6MZha-bL3V1w0l1PnTuoxX5OOLuFtL", "mime": "video/mp4"},
+    {"num": "27", "title": "27.mp4", "id": "1CfHpfkbULz3_Tim-y5cihvycVC_Pi1sj", "mime": "video/mp4"},
+    {"num": "28", "title": "28.jpeg", "id": "1QJyNakyIZIlnL_C2V6Q4SQmhSmavLVtc", "mime": "image/jpeg"},
+]
+
+
+def _get_drive_session() -> AuthorizedSession | None:
+    """Devuelve una sesión autenticada de Drive usando st.secrets si está disponible."""
+    if not is_gsheets_configured():
+        return None
+    try:
+        creds_dict = dict(st.secrets["gcp_service_account"])
+        if "private_key" in creds_dict and isinstance(creds_dict["private_key"], str):
+            creds_dict["private_key"] = creds_dict["private_key"].replace(chr(92) + "n", chr(10))
+        creds = Credentials.from_service_account_info(creds_dict, scopes=SCOPES)
+        return AuthorizedSession(creds)
+    except Exception:
+        return None
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def list_movimientos_drive() -> list[dict[str, str]]:
+    """Lista archivos de la carpeta 'movimientos' en Drive si el bot tiene permiso, o usa la lista base."""
+    session = _get_drive_session()
+    if session is not None:
+        try:
+            resp = session.get(
+                "https://www.googleapis.com/drive/v3/files",
+                params={
+                    "q": f"'{MOVIMIENTOS_FOLDER_ID}' in parents and trashed = false",
+                    "fields": "files(id,name,mimeType)",
+                    "pageSize": 100,
+                },
+                timeout=10,
+            )
+            if resp.status_code == 200:
+                files = resp.json().get("files", [])
+                if files:
+                    def _sort_key(item: dict[str, str]) -> tuple[int, str]:
+                        stem = os.path.splitext(item["name"])[0]
+                        return (0, f"{int(stem):05d}") if stem.isdigit() else (1, item["name"].lower())
+
+                    files_sorted = sorted(files, key=_sort_key)
+                    return [
+                        {
+                            "num": os.path.splitext(f["name"])[0],
+                            "title": f["name"],
+                            "id": f["id"],
+                            "mime": f.get("mimeType", "video/mp4"),
+                        }
+                        for f in files_sorted
+                    ]
+        except Exception:
+            pass
+    return MOVIMIENTOS_DEFAULT_FILES
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_drive_media_bytes(file_id: str) -> bytes | None:
+    """Descarga los bytes de un archivo de Drive si el Service Account tiene acceso."""
+    session = _get_drive_session()
+    if session is None:
+        return None
+    try:
+        resp = session.get(
+            f"https://www.googleapis.com/drive/v3/files/{file_id}",
+            params={"alt": "media"},
+            timeout=20,
+        )
+        if resp.status_code == 200:
+            return resp.content
+    except Exception:
+        pass
+    return None
+
+
+# ==============================================================================
 # INTERFAZ STREAMLIT (MOBILE-FIRST)
 # ==============================================================================
 SHOOTING_CSV_PATH = os.path.join("data", "shooting_log.csv")
@@ -1437,13 +1547,14 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-tab_plan, tab_shooting, tab_coach, tab_library, tab_videos = st.tabs(
+tab_plan, tab_shooting, tab_coach, tab_library, tab_videos, tab_movimiento = st.tabs(
     [
         "📋 Rutina",
         "🎯 Tiro",
         "📊 Panel",
         "📚 Drills",
         "🎥 Videos",
+        "🏃 Movimiento",
     ]
 )
 
@@ -1941,3 +2052,62 @@ with tab_videos:
                         st.rerun()
                 with c_yt:
                     st.link_button("🔗 YouTube", v["url"], use_container_width=True)
+# ==============================================================================
+# TAB 6: MOVIMIENTO (CARPETA "MOVIMIENTOS" DE GOOGLE DRIVE)
+# ==============================================================================
+with tab_movimiento:
+    st.subheader("🏃 Movimiento — Biblioteca de tu Drive")
+    st.caption("Clips e imágenes de la carpeta **movimientos** de tu Google Drive (del 1 al 28).")
+
+    mov_items = list_movimientos_drive()
+    if not mov_items:
+        st.info("No se encontraron archivos en la carpeta movimientos.")
+    else:
+        if "active_mov_id" not in st.session_state or not any(
+            m["id"] == st.session_state.active_mov_id for m in mov_items
+        ):
+            st.session_state.active_mov_id = mov_items[0]["id"]
+
+        active_mov = next(
+            (m for m in mov_items if m["id"] == st.session_state.active_mov_id),
+            mov_items[0],
+        )
+        mov_view_url = f"https://drive.google.com/file/d/{active_mov['id']}/view?usp=drivesdk"
+
+        with st.container(border=True):
+            st.markdown(
+                f"<span class='block-badge'>Movimiento #{active_mov['num']} · {active_mov['title']}</span>",
+                unsafe_allow_html=True,
+            )
+            media_bytes = fetch_drive_media_bytes(active_mov["id"])
+            if media_bytes is not None:
+                if active_mov["mime"].startswith("image/"):
+                    st.image(media_bytes, use_container_width=True)
+                else:
+                    st.video(media_bytes)
+            else:
+                components.iframe(
+                    f"https://drive.google.com/file/d/{active_mov['id']}/preview",
+                    height=380,
+                )
+                st.caption(
+                    "💡 Si no se ve directo en el celular, compartí la carpeta `movimientos` en Drive con el bot "
+                    "(`basketlab-bot@sincere-beacon-517619-f3.iam.gserviceaccount.com`) o usá el botón de abajo."
+                )
+            c_m1, c_m2 = st.columns(2)
+            with c_m1:
+                st.link_button("🔗 Abrir archivo", mov_view_url, use_container_width=True)
+            with c_m2:
+                st.link_button("📁 Abrir carpeta Drive", MOVIMIENTOS_FOLDER_URL, use_container_width=True)
+
+        st.write(f"Elegí un movimiento (**{len(mov_items)}** disponibles):")
+        cols_per_row = 4
+        for row_start in range(0, len(mov_items), cols_per_row):
+            row_cols = st.columns(cols_per_row)
+            for col, item in zip(row_cols, mov_items[row_start : row_start + cols_per_row]):
+                is_cur = item["id"] == active_mov["id"]
+                icon = "🖼️" if item["mime"].startswith("image/") else "▶️"
+                lbl = f"✅ #{item['num']}" if is_cur else f"{icon} #{item['num']}"
+                if col.button(lbl, key=f"mov_btn_{item['id']}", use_container_width=True, disabled=is_cur):
+                    st.session_state.active_mov_id = item["id"]
+                    st.rerun()
