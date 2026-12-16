@@ -1547,14 +1547,14 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-tab_plan, tab_shooting, tab_coach, tab_library, tab_videos, tab_movimiento = st.tabs(
+tab_plan, tab_shooting, tab_library, tab_videos, tab_movimiento, tab_coach = st.tabs(
     [
         "📋 Rutina",
         "🎯 Tiro",
-        "📊 Panel",
         "📚 Drills",
         "🎥 Videos",
-        "🏃 Movimiento",
+        "🏃 Movimientos",
+        "📊 Panel",
     ]
 )
 
