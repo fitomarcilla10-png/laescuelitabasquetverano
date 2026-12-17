@@ -1565,6 +1565,59 @@ st.markdown(
         color: #111827;
         font-size: 0.9rem;
     }
+    /* Barra de navegación moderna en grilla 3x2 con pestaña activa destacada en verde esmeralda */
+    .st-key-quick_nav {
+        background: #FFFFFF;
+        border: 1px solid #ECEEF1;
+        border-radius: 18px;
+        padding: 0.45rem 0.45rem 0.35rem 0.45rem;
+        box-shadow: 0 3px 14px rgba(15, 23, 42, 0.05);
+        margin-bottom: 0.55rem;
+    }
+    .st-key-quick_nav button {
+        border-radius: 12px !important;
+        min-height: 44px !important;
+        font-size: 0.88rem !important;
+        font-weight: 700 !important;
+        padding: 0.25rem 0.35rem !important;
+        transition: all 0.15s ease !important;
+    }
+    .st-key-quick_nav button[kind="primary"],
+    .st-key-quick_nav button[data-testid="baseButton-primary"] {
+        background: linear-gradient(135deg, #10B981, #059669) !important;
+        color: #FFFFFF !important;
+        border: none !important;
+        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35) !important;
+    }
+    .st-key-quick_nav button[kind="secondary"],
+    .st-key-quick_nav button[data-testid="baseButton-secondary"] {
+        background: #F8FAFC !important;
+        color: #334155 !important;
+        border: 1px solid #E2E8F0 !important;
+    }
+    .nav-active-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #ECFDF5;
+        border: 1px solid #A7F3D0;
+        border-radius: 12px;
+        padding: 0.45rem 0.8rem;
+        margin: 0.15rem 0 0.7rem 0;
+        font-size: 0.86rem;
+        color: #065F46;
+    }
+    .nav-active-banner strong {
+        color: #047857;
+    }
+    .nav-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #10B981;
+        margin-right: 0.4rem;
+    }
     .spot-header {
         font-size: 0.95rem;
         font-weight: 700;
@@ -1755,21 +1808,53 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-tab_plan, tab_shooting, tab_library, tab_videos, tab_movimiento, tab_coach = st.tabs(
-    [
-        "📋 Rutina",
-        "🎯 Tiro",
-        "📚 Drills",
-        "🎥 Videos",
-        "🏃 Movimientos",
-        "📊 Panel",
-    ]
+NAV_ITEMS = [
+    ("rutina", "📋 Rutina", "Tu plan en 4 bloques según tu categoría"),
+    ("tiro", "🎯 Tiro", "Cancha en vivo y carga rápida de convertidos"),
+    ("drills", "📚 Drills", "32 ejercicios listos para sumar"),
+    ("videos", "🎥 Videos", "19 ejemplos públicos de técnica"),
+    ("movimientos", "🏃 Movimientos", "28 clips e imágenes de tu Drive"),
+    ("panel", "📊 Panel", "Progreso, totales y evolución"),
+]
+
+if "active_nav" not in st.session_state:
+    st.session_state.active_nav = "rutina"
+
+with st.container(key="quick_nav"):
+    row1 = st.columns(3)
+    for col, (nav_id, nav_label, _) in zip(row1, NAV_ITEMS[:3]):
+        is_active = st.session_state.active_nav == nav_id
+        if col.button(
+            nav_label,
+            key=f"nav_btn_{nav_id}",
+            type="primary" if is_active else "secondary",
+            use_container_width=True,
+        ):
+            st.session_state.active_nav = nav_id
+            st.rerun()
+
+    row2 = st.columns(3)
+    for col, (nav_id, nav_label, _) in zip(row2, NAV_ITEMS[3:]):
+        is_active = st.session_state.active_nav == nav_id
+        if col.button(
+            nav_label,
+            key=f"nav_btn_{nav_id}",
+            type="primary" if is_active else "secondary",
+            use_container_width=True,
+        ):
+            st.session_state.active_nav = nav_id
+            st.rerun()
+
+_cur_meta = next((item for item in NAV_ITEMS if item[0] == st.session_state.active_nav), NAV_ITEMS[0])
+st.markdown(
+    f"<div class='nav-active-banner'><span><span class='nav-dot'></span><strong>{_cur_meta[1]}</strong> · {_cur_meta[2]}</span></div>",
+    unsafe_allow_html=True,
 )
 
 # ==============================================================================
 # TAB 1: PLAN DE ENTRENAMIENTO
 # ==============================================================================
-with tab_plan:
+if st.session_state.active_nav == "rutina":
     plan = st.session_state.workout_plan
     if not plan:
         st.warning("No se encontraron ejercicios con esa combinación. Probá sumar 'Aro' o cambiar el fundamento.")
@@ -1890,7 +1975,7 @@ with tab_plan:
 # ==============================================================================
 # TAB 2: MAPA DE TIRO Y REGISTRO DIARIO POR POSICIÓN (MOBILE-FIRST)
 # ==============================================================================
-with tab_shooting:
+if st.session_state.active_nav == "tiro":
     st.subheader("🎯 Carga rápida de tiros (13 Posiciones)")
     routine_name = st.selectbox("Rutina / Rango de tiro", options=list(SHOOTING_ROUTINES.keys()))
 
@@ -2031,7 +2116,7 @@ with tab_shooting:
 # ==============================================================================
 # TAB 3: PANEL DEL ENTRENADOR (QUÉ HACE CADA JUGADOR)
 # ==============================================================================
-with tab_coach:
+if st.session_state.active_nav == "panel":
     st.subheader("📊 Panel del Entrenador")
     if st.button("🔄 Actualizar datos desde Google Sheets", use_container_width=True):
         refresh_logs()
@@ -2140,7 +2225,7 @@ with tab_coach:
 # ==============================================================================
 # TAB 4: BIBLIOTECA DE EJERCICIOS
 # ==============================================================================
-with tab_library:
+if st.session_state.active_nav == "drills":
     st.subheader("📚 Biblioteca de Ejercicios")
     search_q = st.text_input("Buscar ejercicio", placeholder="Ej: close-out, bandeja, 2 balones, shell...")
     col_f1, col_f2 = st.columns(2)
@@ -2184,7 +2269,7 @@ with tab_library:
 # ==============================================================================
 # TAB 5: VIDEOS DE TÉCNICA INDIVIDUAL (PÚBLICOS DE EJEMPLO)
 # ==============================================================================
-with tab_videos:
+if st.session_state.active_nav == "videos":
     st.subheader("🎥 Videos de Técnica Individual")
     st.caption("Ejemplos públicos en YouTube para mirar antes de entrenar o mostrar en cancha.")
 
@@ -2272,7 +2357,7 @@ with tab_videos:
 # ==============================================================================
 # TAB 6: MOVIMIENTO (CARPETA "MOVIMIENTOS" DE GOOGLE DRIVE)
 # ==============================================================================
-with tab_movimiento:
+if st.session_state.active_nav == "movimientos":
     st.subheader("🏃 Movimiento — Biblioteca de tu Drive")
     st.caption("Clips e imágenes de la carpeta **movimientos** de tu Google Drive (del 1 al 28).")
 
