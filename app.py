@@ -823,15 +823,15 @@ SHOOTING_ROUTINES: dict[str, dict[str, Any]] = {
 }
 
 
-def _spot_color(pct: float | None) -> tuple[str, str]:
-    """Devuelve (color_fondo, color_texto) según efectividad."""
+def _spot_color(pct: float | None) -> tuple[str, str, str]:
+    """Devuelve (color_centro, color_halo, color_texto) según efectividad."""
     if pct is None:
-        return ("#FFFFFF", "#0F172A")
+        return ("#FFFFFF", "#FEF3C7", "#111827")
     if pct >= 70.0:
-        return ("#16A34A", "#FFFFFF")
+        return ("#22C55E", "#86EFAC", "#FFFFFF")
     if pct >= 45.0:
-        return ("#F59E0B", "#0F172A")
-    return ("#DC2626", "#FFFFFF")
+        return ("#F59E0B", "#FDE68A", "#111827")
+    return ("#EF4444", "#FCA5A5", "#FFFFFF")
 
 
 def draw_shooting_map(
@@ -839,40 +839,49 @@ def draw_shooting_map(
     active_ids: list[int] | None = None,
     title: str = "Mapa de Tiro (13 Posiciones)",
 ) -> plt.Figure:
-    """Dibuja la media cancha con las 13 posiciones numeradas y su efectividad."""
-    fig, ax = plt.subplots(figsize=(6.8, 5.2), dpi=150)
-    ax.set_facecolor("#FEF9C3")
+    """Dibuja la media cancha luminosa estilo mobile app con halos de efectividad."""
+    fig, ax = plt.subplots(figsize=(6.4, 4.9), dpi=160)
+    fig.patch.set_facecolor("#FFFFFF")
+    ax.set_facecolor("#FFFFFF")
 
-    court_bg = patches.Rectangle((-7.5, 0), 15.0, 14.0, facecolor="#FDE047", edgecolor="#1E293B", linewidth=2)
+    # Madera cálida exterior (estilo video)
+    court_bg = patches.FancyBboxPatch(
+        (-7.5, 0.0), 15.0, 12.0,
+        boxstyle="round,pad=0.0,rounding_size=0.45",
+        facecolor="#FCD34D", edgecolor="#F59E0B", linewidth=1.8, zorder=1,
+    )
     ax.add_patch(court_bg)
 
-    three_arc_fill = patches.Wedge((0, 1.575), 6.75, 0, 180, facecolor="#FEFCE8", edgecolor="none")
+    # Interior del arco de 3 puntos (amarillo más suave)
+    three_arc_fill = patches.Wedge((0, 1.575), 6.75, 0, 180, facecolor="#FDE68A", edgecolor="none", zorder=2)
     ax.add_patch(three_arc_fill)
-    left_corner_fill = patches.Rectangle((-6.75, 0), 13.5, 1.575, facecolor="#FEFCE8", edgecolor="none")
-    ax.add_patch(left_corner_fill)
+    corner_fill = patches.Rectangle((-6.75, 0), 13.5, 1.575, facecolor="#FDE68A", edgecolor="none", zorder=2)
+    ax.add_patch(corner_fill)
 
-    paint = patches.Rectangle((-2.45, 0), 4.9, 5.8, facecolor="#FDBA74", edgecolor="#1E293B", linewidth=1.6)
+    # Pintura naranja vibrante
+    paint = patches.Rectangle((-2.45, 0), 4.9, 5.8, facecolor="#FB923C", edgecolor="#FFFFFF", linewidth=2.0, zorder=3)
     ax.add_patch(paint)
 
-    ft_top = patches.Arc((0, 5.8), 3.6, 3.6, angle=0, theta1=0, theta2=180, edgecolor="#1E293B", linewidth=1.5)
+    # Círculo de tiro libre (líneas blancas limpias)
+    ft_top = patches.Arc((0, 5.8), 3.6, 3.6, angle=0, theta1=0, theta2=180, edgecolor="#FFFFFF", linewidth=1.8, zorder=4)
     ft_bot = patches.Arc(
-        (0, 5.8), 3.6, 3.6, angle=0, theta1=180, theta2=360, edgecolor="#1E293B", linewidth=1.3, linestyle="--"
+        (0, 5.8), 3.6, 3.6, angle=0, theta1=180, theta2=360, edgecolor="#FFFFFF", linewidth=1.5, linestyle="--", zorder=4
     )
     ax.add_patch(ft_top)
     ax.add_patch(ft_bot)
 
-    ax.plot([-6.6, -6.6], [0, 2.99], color="#1E293B", linewidth=1.8)
-    ax.plot([6.6, 6.6], [0, 2.99], color="#1E293B", linewidth=1.8)
-    three_arc = patches.Arc((0, 1.575), 13.5, 13.5, angle=0, theta1=12, theta2=168, edgecolor="#1E293B", linewidth=1.8)
+    # Líneas de triple blancas
+    ax.plot([-6.6, -6.6], [0, 2.99], color="#FFFFFF", linewidth=2.2, zorder=4)
+    ax.plot([6.6, 6.6], [0, 2.99], color="#FFFFFF", linewidth=2.2, zorder=4)
+    three_arc = patches.Arc((0, 1.575), 13.5, 13.5, angle=0, theta1=12, theta2=168, edgecolor="#FFFFFF", linewidth=2.2, zorder=4)
     ax.add_patch(three_arc)
 
-    ax.plot([-0.9, 0.9], [1.2, 1.2], color="#0F172A", linewidth=2.5)
-    hoop = patches.Circle((0, 1.575), 0.23, facecolor="none", edgecolor="#EA580C", linewidth=2.2)
+    # Tablero y aro
+    ax.plot([-0.9, 0.9], [1.2, 1.2], color="#FFFFFF", linewidth=3.0, zorder=4)
+    hoop = patches.Circle((0, 1.575), 0.28, facecolor="#FFFFFF", edgecolor="#EA580C", linewidth=2.4, zorder=4)
     ax.add_patch(hoop)
 
-    border = patches.Rectangle((-7.5, 0), 15.0, 14.0, facecolor="none", edgecolor="#0F172A", linewidth=2.2)
-    ax.add_patch(border)
-
+    # 13 estaciones con halo concéntrico luminoso
     for spot in SHOOTING_SPOTS:
         sid = spot["id"]
         is_active = active_ids is None or sid in active_ids
@@ -881,53 +890,101 @@ def draw_shooting_map(
             made, att = spot_stats[sid]
 
         pct = (made / att * 100.0) if att > 0 else None
-        fill_col, txt_col = _spot_color(pct)
-        alpha = 1.0 if is_active else 0.35
+        fill_col, halo_col, txt_col = _spot_color(pct)
+        alpha = 1.0 if is_active else 0.32
 
-        circle = patches.Circle(
-            (spot["x"], spot["y"]),
-            radius=0.62,
-            facecolor=fill_col,
-            edgecolor="#0F172A",
-            linewidth=1.8,
-            alpha=alpha,
+        # Halo exterior suave
+        outer_halo = patches.Circle(
+            (spot["x"], spot["y"]), radius=0.92,
+            facecolor=halo_col, edgecolor="none",
+            alpha=0.45 * alpha if pct is not None else 0.25 * alpha,
             zorder=5,
+        )
+        ax.add_patch(outer_halo)
+
+        # Anillo intermedio
+        mid_ring = patches.Circle(
+            (spot["x"], spot["y"]), radius=0.73,
+            facecolor="none", edgecolor="#FFFFFF",
+            linewidth=2.0, alpha=0.85 * alpha,
+            zorder=6,
+        )
+        ax.add_patch(mid_ring)
+
+        # Círculo principal
+        circle = patches.Circle(
+            (spot["x"], spot["y"]), radius=0.60,
+            facecolor=fill_col, edgecolor="#FFFFFF",
+            linewidth=1.8, alpha=alpha,
+            zorder=7,
         )
         ax.add_patch(circle)
 
+        # Texto interior: si hay convertidos cargados muestra %, si no el número de posición
+        label_txt = f"{pct:.0f}%" if (att > 0 and made > 0) else str(sid)
+        font_sz = 8.4 if (att > 0 and made > 0) else 10.5
         ax.text(
-            spot["x"],
-            spot["y"],
-            str(sid),
-            ha="center",
-            va="center",
-            fontsize=11,
-            fontweight="bold",
-            color=txt_col,
-            alpha=alpha,
-            zorder=6,
+            spot["x"], spot["y"], label_txt,
+            ha="center", va="center",
+            fontsize=font_sz, fontweight="bold",
+            color=txt_col, alpha=alpha, zorder=8,
         )
 
-        if att > 0:
+        # Etiqueta compacta abajo solo cuando hay tiros convertidos
+        if att > 0 and made > 0:
             ax.text(
-                spot["x"],
-                spot["y"] - 0.88,
-                f"{made}/{att} ({pct:.0f}%)",
-                ha="center",
-                va="top",
-                fontsize=7.5,
-                fontweight="bold",
-                color="#0F172A",
-                bbox=dict(boxstyle="round,pad=0.15", facecolor="#FFFFFF", edgecolor="#CBD5E1", alpha=0.92),
-                zorder=7,
+                spot["x"], spot["y"] - 0.86,
+                f"P{sid} · {made}/{att}",
+                ha="center", va="top",
+                fontsize=6.8, fontweight="bold",
+                color="#111827",
+                bbox=dict(boxstyle="round,pad=0.14", facecolor="#FFFFFF", edgecolor="none", alpha=0.90),
+                zorder=9,
             )
 
     ax.set_xlim(-7.8, 7.8)
-    ax.set_ylim(-0.4, 12.2)
+    ax.set_ylim(-0.35, 12.25)
     ax.set_aspect("equal")
     ax.axis("off")
-    ax.set_title(title, fontsize=13, fontweight="bold", color="#0F172A", pad=8)
-    fig.tight_layout()
+    if title:
+        ax.set_title(title, fontsize=11.5, fontweight="bold", color="#111827", pad=6)
+    fig.tight_layout(pad=0.4)
+    return fig
+
+
+def draw_progress_area_chart(dates: list[str], pcts: list[float]) -> plt.Figure:
+    """Dibuja gráfico de área verde esmeralda estilo mobile app (como en el video)."""
+    fig, ax = plt.subplots(figsize=(6.4, 2.7), dpi=160)
+    fig.patch.set_facecolor("#FFFFFF")
+    ax.set_facecolor("#FFFFFF")
+
+    xs = list(range(len(dates)))
+    ax.fill_between(xs, pcts, 0, color="#10B981", alpha=0.22, zorder=2)
+    ax.plot(xs, pcts, color="#10B981", linewidth=2.6, marker="o", markersize=5.5,
+            markerfacecolor="#FFFFFF", markeredgecolor="#10B981", markeredgewidth=2.0, zorder=3)
+
+    if len(xs) > 0:
+        last_x, last_y = xs[-1], pcts[-1]
+        ax.scatter([last_x], [last_y], s=75, color="#111827", zorder=4)
+        ax.annotate(
+            f"{last_y:.0f}%",
+            xy=(last_x, last_y),
+            xytext=(0, 10),
+            textcoords="offset points",
+            ha="center", fontsize=8.5, fontweight="bold", color="#FFFFFF",
+            bbox=dict(boxstyle="round,pad=0.25", facecolor="#111827", edgecolor="none"),
+            zorder=5,
+        )
+
+    ax.set_ylim(0, max(100, (max(pcts) + 15) if pcts else 100))
+    ax.set_xticks(xs)
+    ax.set_xticklabels([d[5:] if len(d) >= 10 else d for d in dates], fontsize=8, color="#64748B")
+    ax.tick_params(axis="y", labelsize=8, colors="#64748B", length=0)
+    ax.grid(axis="y", linestyle="-", alpha=0.25, color="#CBD5E1", zorder=1)
+    for spine in ["top", "right", "left"]:
+        ax.spines[spine].set_visible(False)
+    ax.spines["bottom"].set_color("#E2E8F0")
+    fig.tight_layout(pad=0.6)
     return fig
 
 
@@ -1323,7 +1380,7 @@ TRAINING_CSV_PATH = os.path.join("data", "training_log.csv")
 SPREADSHEET_URL = f"https://docs.google.com/spreadsheets/d/{DEFAULT_SPREADSHEET_ID}/edit"
 
 st.set_page_config(
-    page_title="BasketLab | Entrenamientos y Tiro",
+    page_title="La Escuelita - Verano Activo",
     page_icon="🏀",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -1332,54 +1389,188 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+    /* Fondo limpio claro estilo app móvil del video */
+    html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+        background-color: #FAFAFA !important;
+        color: #111827 !important;
+    }
+    header[data-testid="stHeader"] {
+        background-color: rgba(250, 250, 250, 0.92) !important;
+    }
     .block-container {
-        padding-top: 1.1rem;
-        padding-bottom: 2rem;
+        padding-top: 0.75rem;
+        padding-bottom: 2.2rem;
         padding-left: 0.9rem;
         padding-right: 0.9rem;
-        max-width: 1100px;
+        max-width: 760px;
     }
-    .stButton > button, .stDownloadButton > button {
-        min-height: 46px;
+
+    /* Botones: estilo negro sólido redondeado para acción principal */
+    .stButton > button[kind="primary"],
+    .stButton > button[data-testid="baseButton-primary"] {
+        background-color: #111827 !important;
+        color: #FFFFFF !important;
+        border: none !important;
+        border-radius: 14px !important;
+        min-height: 48px !important;
+        font-weight: 700 !important;
+        font-size: 0.96rem !important;
+        box-shadow: 0 4px 12px rgba(17, 24, 39, 0.16) !important;
+    }
+    .stButton > button[kind="primary"]:hover {
+        background-color: #1F2937 !important;
+    }
+    .stButton > button, .stDownloadButton > button, .stLinkButton > a {
+        min-height: 44px;
         font-weight: 600;
-        border-radius: 0.6rem;
+        border-radius: 12px !important;
+        border: 1px solid #E5E7EB !important;
+        background-color: #FFFFFF !important;
+        color: #111827 !important;
     }
+
+    /* Inputs limpios redondeados */
     div[data-baseweb="input"] > div,
     div[data-baseweb="select"] > div {
         min-height: 44px;
+        border-radius: 12px !important;
+        background-color: #FFFFFF !important;
+        border-color: #E5E7EB !important;
+        color: #111827 !important;
     }
-    .block-badge {
-        display: inline-block;
-        padding: 0.22rem 0.65rem;
-        border-radius: 999px;
-        font-size: 0.78rem;
-        font-weight: 700;
-        background-color: #FFEDD5;
-        color: #C2410C;
-        margin-bottom: 0.35rem;
+
+    /* Tarjetas blancas suaves */
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        background-color: #FFFFFF !important;
+        border: 1px solid #ECEEF1 !important;
+        border-radius: 16px !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+        padding: 0.25rem 0.45rem !important;
     }
-    .cat-box {
-        padding: 0.85rem 1rem;
-        border-radius: 0.6rem;
-        background-color: #FFFFFF;
-        border-left: 5px solid #EA580C;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
-        margin-bottom: 0.85rem;
-        color: #0F172A;
+
+    /* KPI Metrics */
+    [data-testid="stMetric"] {
+        background-color: #FFFFFF !important;
+        border: 1px solid #ECEEF1 !important;
+        border-radius: 14px !important;
+        padding: 0.7rem 0.85rem !important;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03) !important;
     }
-    .spot-header {
-        font-size: 0.96rem;
-        font-weight: 700;
-        margin-top: 0.35rem;
-        margin-bottom: 0.15rem;
+    [data-testid="stMetricLabel"] {
+        color: #6B7280 !important;
+        font-size: 0.8rem !important;
     }
+    [data-testid="stMetricValue"] {
+        color: #111827 !important;
+        font-weight: 800 !important;
+    }
+
+    /* Barra de progreso verde esmeralda */
+    [data-testid="stProgress"] > div > div > div > div {
+        background-color: #10B981 !important;
+    }
+
+    /* Solapas estilo minimalista con subrayado verde esmeralda */
     div[data-baseweb="tab-list"] {
         flex-wrap: wrap !important;
-        gap: 0.25rem !important;
+        gap: 0.15rem !important;
+        border-bottom: 1.5px solid #E5E7EB !important;
+        padding-bottom: 0.15rem !important;
+        margin-bottom: 0.65rem !important;
     }
     button[data-baseweb="tab"] {
-        padding: 0.4rem 0.65rem !important;
-        font-size: 0.92rem !important;
+        padding: 0.42rem 0.62rem !important;
+        font-size: 0.9rem !important;
+        font-weight: 600 !important;
+        color: #6B7280 !important;
+        background: transparent !important;
+    }
+    button[data-baseweb="tab"][aria-selected="true"] {
+        color: #059669 !important;
+        font-weight: 800 !important;
+        border-bottom: 3px solid #10B981 !important;
+    }
+    div[data-baseweb="tab-highlight"] {
+        background-color: #10B981 !important;
+        height: 3px !important;
+    }
+
+    /* Encabezado móvil */
+    .app-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.35rem 0 0.55rem 0;
+    }
+    .app-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+    }
+    .app-avatar {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #F97316, #F59E0B);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.3rem;
+        box-shadow: 0 3px 8px rgba(249, 115, 22, 0.25);
+        flex-shrink: 0;
+    }
+    .app-title {
+        font-size: 1.28rem;
+        font-weight: 900;
+        color: #111827;
+        line-height: 1.1;
+        margin: 0;
+    }
+    .app-subtitle {
+        font-size: 0.8rem;
+        color: #6B7280;
+        margin: 0.1rem 0 0 0;
+    }
+    .sync-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.28rem 0.68rem;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+    .sync-ok { background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; }
+    .sync-local { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
+
+    .block-badge {
+        display: inline-block;
+        padding: 0.2rem 0.62rem;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        background-color: #ECFDF5;
+        color: #059669;
+        margin-bottom: 0.3rem;
+    }
+    .cat-box {
+        padding: 0.75rem 0.95rem;
+        border-radius: 14px;
+        background-color: #FFFFFF;
+        border: 1px solid #ECEEF1;
+        border-left: 4px solid #10B981;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+        margin-bottom: 0.75rem;
+        color: #111827;
+        font-size: 0.9rem;
+    }
+    .spot-header {
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: #111827;
+        margin-top: 0.35rem;
+        margin-bottom: 0.15rem;
     }
     </style>
     """,
@@ -1429,7 +1620,7 @@ def build_export_text(
                 "",
             ]
         )
-    return "\n".join(lines)
+    return chr(10).join(lines)
 
 
 def refresh_logs() -> None:
@@ -1454,19 +1645,36 @@ def init_state() -> None:
 
 init_state()
 
-# --- SIDEBAR LIVIANO (ESTADO DE SINCRONIZACIÓN Y ACCESO DIRECTO) ---
+# --- SIDEBAR LIVIANO ---
 with st.sidebar:
-    st.header("🏀 BasketLab")
+    st.header("🏀 La Escuelita")
     if is_gsheets_configured():
         st.success("🟢 Conectado a Google Sheets")
     else:
         st.warning("🟡 Modo local (CSV) — Configurá Secrets para sincronizar")
     st.markdown(f"[📊 Abrir planilla en Google Sheets]({SPREADSHEET_URL})")
-    st.caption("Desde el celular podés configurar jugador, rutina y tiros directo en la pantalla principal.")
 
-# --- ENCABEZADO PRINCIPAL ---
-st.title("🏀 BasketLab")
-st.caption("Armador de entrenamientos y mapa de tiro mobile-first con sincronización a Google Sheets.")
+# --- ENCABEZADO MÓVIL LIMPIO (ESTILO VIDEO) ---
+_sync_html = (
+    "<span class='sync-pill sync-ok'>● Sincronizado</span>"
+    if is_gsheets_configured()
+    else "<span class='sync-pill sync-local'>● Modo local</span>"
+)
+st.markdown(
+    f"""
+    <div class="app-topbar">
+        <div class="app-brand">
+            <div class="app-avatar">🏀</div>
+            <div>
+                <div class="app-title">La Escuelita - Verano Activo</div>
+                <div class="app-subtitle">Entrenamiento, tiro y progreso desde el celu</div>
+            </div>
+        </div>
+        {_sync_html}
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 # --- CONFIGURACIÓN RÁPIDA EN PANTALLA PRINCIPAL (IDEAL PARA CELULAR) ---
 default_expanded = not bool(st.session_state.get("player_name_input", "").strip())
@@ -1918,7 +2126,16 @@ with tab_coach:
                 .mean()
                 .sort_values("fecha")
             )
-            st.line_chart(chart_df.set_index("fecha")["efectividad_num"], height=220)
+            fig_prog = draw_progress_area_chart(
+                chart_df["fecha"].astype(str).tolist(),
+                chart_df["efectividad_num"].astype(float).tolist(),
+            )
+            st.pyplot(fig_prog, use_container_width=True)
+            plt.close(fig_prog)
+            st.markdown(
+                "<span class='sync-pill sync-ok'>✓ Progreso sincronizado</span>",
+                unsafe_allow_html=True,
+            )
 
 # ==============================================================================
 # TAB 4: BIBLIOTECA DE EJERCICIOS
